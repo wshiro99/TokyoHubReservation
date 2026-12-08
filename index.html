@@ -415,12 +415,16 @@
             if (!hubEvents.length) { panel.classList.add("hidden"); return; }
             panel.classList.remove("hidden");
             document.getElementById("events-count").textContent = "共 " + hubEvents.length + " 場";
-            list.innerHTML = hubEvents.slice(0, 5).map(ev =>
-                '<li class="py-2 flex items-baseline gap-3">' +
-                '<span class="text-xs font-medium text-indigo-600 whitespace-nowrap">' + formatEventWhen(ev) + '</span>' +
-                '<span class="text-sm text-slate-700">' + ev.name.replace(/</g, "&lt;") + '</span>' +
-                '</li>'
-            ).join('') + (hubEvents.length > 5
+            list.innerHTML = hubEvents.slice(0, 5).map(ev => {
+                const safeName = ev.name.replace(/</g, "&lt;");
+                const nameHtml = ev.link
+                    ? '<a href="' + String(ev.link).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" target="_blank" rel="noopener" class="text-sm text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-900">' + safeName + ' ↗</a>'
+                    : '<span class="text-sm text-slate-700">' + safeName + '</span>';
+                return '<li class="py-2 flex items-baseline gap-3">' +
+                    '<span class="text-xs font-medium text-indigo-600 whitespace-nowrap">' + formatEventWhen(ev) + '</span>' +
+                    nameHtml +
+                    '</li>';
+            }).join('') + (hubEvents.length > 5
                 ? '<li class="py-1.5 text-xs text-slate-400">…還有 ' + (hubEvents.length - 5) + ' 場，選日期時會提示當天的活動</li>'
                 : '');
         }
