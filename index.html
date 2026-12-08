@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tokyo Hub 空間預約系統</title>
+    <title>Tokyo Hub 會議室預約系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 min-h-screen flex items-start sm:items-center justify-center p-4 py-8">
@@ -11,7 +11,7 @@
     <div class="max-w-3xl w-full bg-white rounded-xl shadow-lg p-6 space-y-6">
         <div class="text-center">
             <h1 class="text-2xl font-bold text-slate-800">Startup Island TAIWAN</h1>
-            <p class="text-sm text-slate-500 mt-1">Tokyo Hub 空間預約系統</p>
+            <p class="text-sm text-slate-500 mt-1">Tokyo Hub 會議室預約系統</p>
             <p class="text-xs text-slate-400 mt-2">先選空間和日期，下面的時段圖會即時顯示哪些時間已經被預約</p>
         </div>
 
@@ -433,8 +433,13 @@
             const banner = document.getElementById("event-banner");
             const date = document.getElementById("date").value;
             const todays = hubEvents.filter(ev => date >= ev.date && date <= (ev.endDate || ev.date));
-            if (!todays.length) { banner.classList.add("hidden"); banner.textContent = ""; return; }
-            banner.textContent = "📍 這天 Hub 有活動：" + todays.map(ev => ev.name + (ev.startTime ? '（' + ev.startTime + (ev.endTime ? '–' + ev.endTime : '') + '）' : '')).join('、');
+            if (!todays.length) { banner.classList.add("hidden"); banner.innerHTML = ""; return; }
+            banner.innerHTML = "📍 這天 Hub 有活動：" + todays.map(ev => {
+                const label = ev.name.replace(/</g, "&lt;") + (ev.startTime ? '（' + ev.startTime + (ev.endTime ? '–' + ev.endTime : '') + '）' : '');
+                return ev.link
+                    ? '<a href="' + String(ev.link).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '" target="_blank" rel="noopener" class="underline decoration-indigo-300 underline-offset-2 font-medium">' + label + ' ↗</a>'
+                    : label;
+            }).join('、');
             banner.classList.remove("hidden");
         }
 
