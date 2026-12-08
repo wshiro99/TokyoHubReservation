@@ -3,16 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tokyo Hub 會議室預約系統</title>
+    <title>Tokyo Hub 空間預約系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 min-h-screen flex items-start sm:items-center justify-center p-4 py-8">
 
     <div class="max-w-3xl w-full bg-white rounded-xl shadow-lg p-6 space-y-6">
         <div class="text-center">
-            <h1 class="text-2xl font-bold text-slate-800">Startup Island TAIWAN Tokyo Hub</h1>
-            <p class="text-sm text-slate-500 mt-1">會議室預約系統</p>
-            <p class="text-xs text-slate-400 mt-2">先選空間和日期，下方會即時顯示哪些時間已經被預約</p>
+            <h1 class="text-2xl font-bold text-slate-800">Startup Island TAIWAN</h1>
+            <p class="text-sm text-slate-500 mt-1">Tokyo Hub 空間預約系統</p>
+            <p class="text-xs text-slate-400 mt-2">先選空間和日期，下面的時段圖會即時顯示哪些時間已經被預約</p>
+        </div>
+
+        <!-- 【v5 新增】Tokyo Hub 近期活動（資料來自活動大表；沒有活動或後端未設定時整塊不顯示） -->
+        <div id="events-panel" class="hidden border border-indigo-100 rounded-lg bg-indigo-50/60 p-4">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-700">📍 Tokyo Hub 近期活動</span>
+                <span id="events-count" class="text-xs text-slate-400"></span>
+            </div>
+            <ul id="events-list" class="mt-2 divide-y divide-indigo-100"></ul>
+            <p class="text-xs text-slate-400 mt-2">活動資訊僅供參考，不影響下方預約；要用場地請照常預約。</p>
         </div>
 
         <form id="booking-form" class="space-y-5" onsubmit="submitBooking(event)">
@@ -22,11 +32,11 @@
                 <div>
                     <label class="block text-sm font-medium text-slate-700">1. 選擇預約空間</label>
                     <select id="space" onchange="onSpaceOrDateChange()" class="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                        <option value="Room A">Meeting Room A (8人)</option>
-                        <option value="Room B">Meeting Room B (6人)</option>
-                        <option value="Room C">Meeting Room C (6人)</option>
-                        <option value="Room B & C">Room B + C (12人)</option>
-                        <option value="Hot Desk">Hot Desk (非固定座位/全天)</option>
+                        <option value="Room A">Meeting Room A (上限 10 人)</option>
+                        <option value="Room B">Meeting Room B (上限 8 人)</option>
+                        <option value="Room C">Meeting Room C (上限 8 人)</option>
+                        <option value="Room B & C">Room B & C 聯通大空間</option>
+                        <option value="Hot Desk">Hot Desk (流動辦公桌/全天)</option>
                     </select>
                     <p id="space-hint" class="text-xs text-slate-400 mt-1"></p>
                 </div>
@@ -35,6 +45,7 @@
                     <label class="block text-sm font-medium text-slate-700">2. 預約日期</label>
                     <input type="date" id="date" required onchange="onSpaceOrDateChange()" class="mt-1 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
                     <p id="date-warning" class="text-xs text-red-600 mt-1 hidden"></p>
+                    <p id="event-banner" class="text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded px-2 py-1 mt-1 hidden"></p>
                 </div>
             </div>
 
@@ -70,7 +81,7 @@
                 <div>
                     <label class="block text-sm font-medium text-slate-700">開始時間</label>
                     <select id="startTime" onchange="onStartOrDurationChange()" class="mt-1 w-full px-3 py-2 border rounded-lg outline-none"></select>
-                    <p class="text-xs text-slate-400 mt-1">已被預約、或加上時長會衝到的開始時間會自動停用，也可以直接點上面的時段。</p>
+                    <p class="text-xs text-slate-400 mt-1">已被預約、或加上時長會衝到的開始時間會自動停用，也可以直接點上面的時段格。</p>
                 </div>
 
                 <div>
@@ -115,7 +126,7 @@
             </div>
 
             <button type="submit" id="submit-btn" class="w-full bg-indigo-600 text-white py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition disabled:opacity-50">確認送出預約</button>
-            <p class="text-xs text-center text-slate-400">送出時後端會再檢查一次時段衝突，避免重複預約。</p>
+            <p class="text-xs text-center text-slate-400">送出時後端會再檢查一次時段衝突，就算空檔圖來不及更新也不會重複預約。</p>
         </form>
 
         <div id="result-msg" class="text-center text-sm font-medium hidden rounded-lg p-3"></div>
@@ -136,6 +147,7 @@
         let holidayTitle = "";       // 全天假日名稱（例如 勤労感謝の日、休館日）
         let availabilityLoaded = false;
         let availabilityError = false;
+        let hubEvents = [];          // 【v5】Tokyo Hub 近期活動 [{name, date, endDate, startTime, endTime}]
 
         // ---------- 時間小工具 ----------
         function timeToMin(t) { const [h, m] = t.split(':').map(Number); return h * 60 + m; }
@@ -199,7 +211,7 @@
                     hotStatus.textContent = holidayClosed
                         ? "這天是「" + (holidayTitle || "假日／休館日") + "」，全日不開放預約，請選其他日期。"
                         : n > 0
-                        ? "當天已有 " + n + " 筆 Hot Desk 預約。Hot Desk 為非固定座位，仍可預約。"
+                        ? "當天已有 " + n + " 筆 Hot Desk 預約。Hot Desk 為流動辦公桌，仍可預約。"
                         : "當天目前沒有其他 Hot Desk 預約。";
                 }
                 availabilityLoaded = true;
@@ -311,7 +323,7 @@
         function pickStart(t) {
             const duration = parseInt(document.getElementById("duration").value);
             if (!fits(t, duration)) {
-                alert("從 " + minToTime(t) + " 開始的 " + duration + " 分鐘會碰到已有預約，或超過 18:00。請點其他時段，或縮短時長。");
+                alert("從 " + minToTime(t) + " 開始的 " + duration + " 分鐘會碰到已有預約，或超過 18:00。請點其他格子，或縮短時長。");
                 return;
             }
             document.getElementById("startTime").value = minToTime(t);
@@ -363,7 +375,63 @@
         function onSpaceOrDateChange() {
             toggleSpaceFields();
             updateDateWarning();
+            renderEventBanner();
             loadAvailability();
+        }
+
+        // ---------- 【v5 新增】Tokyo Hub 活動 ----------
+        async function loadEvents() {
+            try {
+                const res = await fetch(API_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({ action: "events" })
+                });
+                const result = await res.json();
+                hubEvents = Array.isArray(result.events) ? result.events : [];
+            } catch (err) {
+                hubEvents = [];   // 活動載入失敗不影響預約，整塊隱藏即可
+            }
+            renderEvents();
+            renderEventBanner();
+        }
+
+        function formatEventWhen(ev) {
+            const parts = ev.date.split('-');
+            let text = Number(parts[1]) + '/' + Number(parts[2]);
+            if (ev.endDate) {
+                const ep = ev.endDate.split('-');
+                text += '–' + Number(ep[1]) + '/' + Number(ep[2]);
+            }
+            const wd = ['日', '一', '二', '三', '四', '五', '六'][new Date(ev.date + 'T00:00:00').getDay()];
+            text += '（' + wd + '）';
+            if (ev.startTime) text += ' ' + ev.startTime + (ev.endTime ? '–' + ev.endTime : '');
+            return text;
+        }
+
+        function renderEvents() {
+            const panel = document.getElementById("events-panel");
+            const list = document.getElementById("events-list");
+            if (!hubEvents.length) { panel.classList.add("hidden"); return; }
+            panel.classList.remove("hidden");
+            document.getElementById("events-count").textContent = "共 " + hubEvents.length + " 場";
+            list.innerHTML = hubEvents.slice(0, 5).map(ev =>
+                '<li class="py-2 flex items-baseline gap-3">' +
+                '<span class="text-xs font-medium text-indigo-600 whitespace-nowrap">' + formatEventWhen(ev) + '</span>' +
+                '<span class="text-sm text-slate-700">' + ev.name.replace(/</g, "&lt;") + '</span>' +
+                '</li>'
+            ).join('') + (hubEvents.length > 5
+                ? '<li class="py-1.5 text-xs text-slate-400">…還有 ' + (hubEvents.length - 5) + ' 場，選日期時會提示當天的活動</li>'
+                : '');
+        }
+
+        function renderEventBanner() {
+            const banner = document.getElementById("event-banner");
+            const date = document.getElementById("date").value;
+            const todays = hubEvents.filter(ev => date >= ev.date && date <= (ev.endDate || ev.date));
+            if (!todays.length) { banner.classList.add("hidden"); banner.textContent = ""; return; }
+            banner.textContent = "📍 這天 Hub 有活動：" + todays.map(ev => ev.name + (ev.startTime ? '（' + ev.startTime + (ev.endTime ? '–' + ev.endTime : '') + '）' : '')).join('、');
+            banner.classList.remove("hidden");
         }
 
         function onStartOrDurationChange() {
@@ -394,7 +462,7 @@
                 if (endTime > "18:00") { alert("預約結束時間不得超過下午 18:00 營業時間限制。"); return; }
                 // 用手邊最新的空檔再擋一次，真的撞到就先刷新給使用者看
                 if (availabilityLoaded && isBlocked(timeToMin(startTime), timeToMin(endTime))) {
-                    alert("這個時段剛好被預約了，空檔已更新，請重新選擇。");
+                    alert("這個時段剛好被預約了，空檔圖已更新，請重新選擇。");
                     loadAvailability();
                     return;
                 }
@@ -470,6 +538,7 @@
             dateInput.value = d;
             toggleSpaceFields();
             loadAvailability();
+            loadEvents();
         })();
     </script>
 </body>
